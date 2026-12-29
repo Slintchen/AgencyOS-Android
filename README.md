@@ -12,13 +12,13 @@
 
 ## 从源构建
 
-本仓库单独维护原生宿主、局部 Android UI、构建与验收代码。构建时读取匹配版本的 [AgencyOS](https://github.com/Slintchen/AgencyOS) Web 来源树，不覆盖其 dist。需要 JDK 17、Android SDK Platform 35 + Build Tools 35.0.1、Node 22.18+（本次 24.22.1）、Python 3.10+。设置 `ANDROID_SDK_ROOT` 指向已配置的 SDK，或使用本机忽略目录 `.tools/platform/android-35`、`.tools/build-tools/android-15`。无需 Gradle。构建器会在 `.runtime` 内创建本地预览密钥及其口令；两者都不要分享，保留它们以便同签名覆盖安装。
+本仓库维护原生宿主、Android 文件保存适配器和构建与验收入口。请在同级目录检出 `AgencyOS-Mobile`，共享前端、补丁及测试由它维护，无需下载鸿蒙仓库。构建时读取匹配版本的 [AgencyOS](https://github.com/Slintchen/AgencyOS) Web 来源树，不覆盖其 dist。需要 JDK 17、Android SDK Platform 35 + Build Tools 35.0.1、Node 22.18+（本次 24.22.1）、Python 3.10+。设置 `ANDROID_SDK_ROOT` 指向已配置的 SDK，或使用本机忽略目录 `.tools/platform/android-35`、`.tools/build-tools/android-15`。无需 Gradle。构建器会在 `.runtime` 内创建本地预览密钥及其口令；两者都不要分享，保留它们以便同签名覆盖安装。
 
 Web 基线 `51805bace0c9e52042132274a8685929d1cf0103`。若已经使用具有 M1–M3.5 的对应工作树，**不要重复打补丁**。否则使用独立临时检出，在基线根目录执行以下命令，勿在有本地改动的树上操作：
 
 ```powershell
-git apply --check 'D:/AI Project/AgencyOS-Android/docs/mobile-base.patch'
-git apply 'D:/AI Project/AgencyOS-Android/docs/mobile-base.patch'
+git apply --check 'D:/AI Project/AgencyOS-Mobile/docs/mobile-base.patch'
+git apply 'D:/AI Project/AgencyOS-Mobile/docs/mobile-base.patch'
 ```
 
 补丁只含 40 个前端文件。按上游锁文件提供 workspace 依赖，测试时另需上游已构建的服务端、模块 SDK 和原有示例与剧本工厂。Git 规范化后 `apps/web/src` 树为 `53be3537549f1374af3140ce8df1b4e428687bb1`。若上游变更导致锚点失效，应逐项更新 `mobile/*/patch.mjs`，不要跳过校验。
@@ -36,12 +36,12 @@ python scripts/build.py --usb
 ## 回归
 
 ```powershell
-node tests/clone.mjs
-python mobile/lifecycle/test_back.py
+node ../AgencyOS-Mobile/tests/clone.mjs
+python ../AgencyOS-Mobile/mobile/lifecycle/test_back.py
 javac --release 8 -encoding UTF-8 -d .runtime/origin app/src/main/java/ink/agencyos/android/OriginPolicy.java tests/OriginPolicyTest.java
 java -cp .runtime/origin ink.agencyos.android.OriginPolicyTest
 # 本机 127.0.0.1:27017 MongoDB；仅限测试，随机新库，最长 30 分钟
-node tests/fixture.mjs
+node ../AgencyOS-Mobile/tests/fixture.mjs
 ```
 
 等控制台显示 Fixture ready 后，在另一个终端的本仓库目录运行（需要 Python Playwright 与 Chromium）：
@@ -49,10 +49,10 @@ node tests/fixture.mjs
 ```powershell
 python tests/apk_ui.py
 # 验收完成后，正常清理本轮数据库与临时账号
-New-Item -ItemType File .runtime/fixture/stop
+New-Item -ItemType File ../AgencyOS-Mobile/.runtime/fixture/stop
 ```
 
-`tests/apk_ui.py` 在桌面 Chromium 里直接读取日常版 APK 的静态文件，API、数据库、WebSocket 使用隔离服务；**不等于真机验收**。截图位于 `.runtime/qa/`。如要另做真机验收，先确认设备授权与包名，再安装 USB 版（系统确认需本人操作），`adb -d reverse --no-rebind tcp:5378 tcp:5378`，启动后选择 USB 测试服；仅使用 `.runtime/fixture/ready.json` 内本轮生成的临时账号，切勿上传此文件。
+`tests/apk_ui.py` 在桌面 Chromium 里直接读取日常版 APK 的静态文件，API、数据库、WebSocket 使用隔离服务；**不等于真机验收**。截图位于 `../AgencyOS-Mobile/.runtime/qa/`。如要另做真机验收，先确认设备授权与包名，再安装 USB 版（系统确认需本人操作），`adb -d reverse --no-rebind tcp:5378 tcp:5378`，启动后选择 USB 测试服；仅使用 `../AgencyOS-Mobile/.runtime/fixture/ready.json` 内本轮生成的临时账号，切勿上传此文件。
 
 真机脚本需要 Python Playwright 支持 `connect_over_cdp(no_defaults=True)`，设置 `ADB` 环境变量指向已授权的 adb。仅限 USB 版进程，先手动选 USB 测试服，再在 PowerShell 执行：
 
