@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="2396.25"
+    android:viewportHeight="2396.25">
+    <!-- AgencyOS favicon geometry: 710 units = 32dp, inside the 33dp safe radius. -->
+    <group android:translateX="1198.125" android:translateY="1198.125">
+        <path
+            android:fillColor="#191918"
+            android:pathData="M710,0 L355,614.878 L-355,614.878 L-710,0 L-355,-614.878 L355,-614.878Z" />
+        <path
+            android:fillColor="#FFF9EF"
+            android:pathData="M661.503,0 L330.751,572.878 L-330.751,572.878 L-661.503,0 L-330.751,-572.878 L330.751,-572.878Z" />
+        <path
+            android:fillColor="#191918"
+            android:pathData="M-328.276,-513.165 L-328.276,513.165 L-624.552,0Z M-280.276,-540.878 L150.282,-292.295 L293.801,-540.878Z M608.552,-27.713 L177.994,-276.295 L321.514,-524.878Z M608.552,27.713 L177.994,276.295 L321.514,524.878Z M-280.276,540.878 L150.282,292.295 L293.801,540.878Z" />
+        <path
+            android:fillColor="#E01A1B"
+            android:pathData="M-296.276,-513.165 L592.552,0 L-296.276,513.165Z" />
+    </group>
+</vector>

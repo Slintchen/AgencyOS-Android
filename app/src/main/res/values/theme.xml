@@ -1,0 +1,9 @@
+<resources>
+    <style name="Agency" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#F3F6F2</item>
+        <item name="android:colorAccent">#096553</item>
+        <item name="android:statusBarColor">#102521</item>
+        <item name="android:navigationBarColor">#102521</item>
+    </style>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="server_brand" translatable="false">AgencyOS</string>
+    <string name="server_title">选择服务器</string>
+    <string name="server_default">默认服务器</string>
+    <string name="server_alternate">备用服务器</string>
+    <string name="server_usb">USB 测试服</string>
+    <string name="server_usb_action">连接 USB 测试服</string>
+    <string name="server_current">%1$s　·　当前</string>
+    <string name="server_custom">自托管服务器</string>
+    <string name="server_address_hint" translatable="false">https://</string>
+    <string name="server_connect">连接自托管服务器</string>
+    <string name="server_invalid">请输入完整的 HTTPS 服务器地址，不含路径、查询参数或账号信息。</string>
+</resources>
