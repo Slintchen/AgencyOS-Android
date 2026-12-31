@@ -46,6 +46,9 @@ def assemble(tmp, usb):
         shutil.copytree(ROOT / 'app/src/usb/res', res, dirs_exist_ok=True)
         manifest = manifest.replace('package="' + PACKAGE + '"', 'package="' + PACKAGE + '.usb"')
         manifest = manifest.replace('android:label="AgencyOS"', 'android:label="AgencyOS USB"')
+        # USB accepts explicit test intents only; never compete with the preview's scanner link.
+        start, end = '<!-- companion-start -->', '<!-- companion-end -->'
+        manifest = manifest[:manifest.index(start)] + manifest[manifest.index(end) + len(end):]
     (tmp / 'AndroidManifest.xml').write_text(manifest, encoding='utf8')
     gen, classes, dex = (tmp / d for d in ['gen', 'classes', 'dex'])
     for folder in [gen, classes, dex]:

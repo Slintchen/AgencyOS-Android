@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import org.json.JSONObject;
 import static android.view.ViewGroup.LayoutParams.*;
 
 public final class MainActivity extends Activity {
@@ -35,7 +36,8 @@ public final class MainActivity extends Activity {
     private Network lastNetwork;
     private TextView offline;
     private String origin;
-    private boolean usb, paused, handlingBack;
+    private CompanionLink pendingLink;
+    private boolean usb, paused, handlingBack, pageReady;
     private ConnectivityManager connectivity;
     private final ConnectivityManager.NetworkCallback network = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network n) { runOnUiThread(MainActivity.this::updateNetwork); }
@@ -64,7 +66,49 @@ public final class MainActivity extends Activity {
         connectivity = getSystemService(ConnectivityManager.class);
         connectivity.registerDefaultNetworkCallback(network);
         origin = OriginPolicy.normalize(getPreferences(0).getString("origin", null), usb);
+        if (state == null) receiveLink(getIntent());
         if (origin == null) choose(); else connect(origin);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receiveLink(intent);
+    }
+
+    private void receiveLink(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())
+                || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        if (usb && !getComponentName().equals(intent.getComponent())) return;
+        pendingLink = CompanionLink.parse(intent.getDataString(), usb);
+        if (pendingLink == null || !pendingLink.fresh(System.currentTimeMillis() / 1000)) {
+            pendingLink = null;
+            notice("副屏码无效或已过期，请重新扫码");
+            return;
+        }
+        deliverLink();
+    }
+
+    private void deliverLink() {
+        if (pendingLink == null || web == null || !pageReady || paused || isFinishing() || isDestroyed()
+                || !OriginPolicy.sameOrigin(origin, web.getUrl())) return;
+        CompanionLink link = pendingLink;
+        pendingLink = null;
+        if (!link.fresh(System.currentTimeMillis() / 1000)) {
+            notice("副屏码已过期，请重新扫码");
+            return;
+        }
+        if (!link.matches(origin)) {
+            notice("请先切换到与电脑相同的服务器，再重新扫码");
+            return;
+        }
+        // Navigation can race evaluateJavascript. Recheck the executing top document, not just getUrl().
+        WebView page = web;
+        page.evaluateJavascript("(()=>{if(window!==window.top||location.origin!==" + JSONObject.quote(origin)
+                + "||document.readyState!=='complete'||!document.documentElement.classList.contains('agency-android')"
+                + "||!document.getElementById('root'))return false;window.__agencyPairLink=" + JSONObject.quote(link.value)
+                + ";window.dispatchEvent(new Event('agency:pair-link'));return true})()", value -> {
+            if (web == page && !"true".equals(value)) notice("请等待页面加载完成后重新扫码");
+        });
     }
 
     private void engineWarning(String reason) {
@@ -112,7 +156,7 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         String engineAgent = settings.getUserAgentString();
         int major = WebViewCompatibility.major(engineAgent);
-        settings.setUserAgentString((engineAgent == null ? "" : engineAgent) + " AgencyOSAndroid/0.3.1");
+        settings.setUserAgentString((engineAgent == null ? "" : engineAgent) + " AgencyOSAndroid/0.4.0");
         root.addView(page, MATCH_PARENT, MATCH_PARENT);
         ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         root.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP));
@@ -129,8 +173,15 @@ public final class MainActivity extends Activity {
         page.setWebChromeClient(chrome);
         LocalAssets assets = new LocalAssets(getAssets(), selected);
         page.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                if (view == web) pageReady = false;
+            }
             @Override public void onPageFinished(WebView view, String url) {
-                if (view == web && OriginPolicy.sameOrigin(selected, url)) preferences.attach();
+                if (view != web || !OriginPolicy.sameOrigin(selected, url)
+                        || !OriginPolicy.sameOrigin(selected, view.getUrl())) return;
+                preferences.attach();
+                pageReady = true;
+                deliverLink();
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return assets.intercept(r);
@@ -213,13 +264,14 @@ public final class MainActivity extends Activity {
             web.onResume();
             preferences.foreground(true);
             web.evaluateJavascript("window.dispatchEvent(new Event('agency:resume'))", null);
+            deliverLink();
         }
     }
     private void disposePage() {
         if (web == null) return;
         WebView page = web;
         web = null;
-        paused = handlingBack = false;
+        paused = handlingBack = pageReady = false;
         offline = null;
         preferences.close();
         preferences = null;

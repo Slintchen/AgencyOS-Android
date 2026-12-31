@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="ink.agencyos.android" android:versionCode="4" android:versionName="0.3.1">
+    package="ink.agencyos.android" android:versionCode="5" android:versionName="0.4.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -9,11 +9,19 @@
         android:icon="@mipmap/ic_launcher" android:label="AgencyOS" android:theme="@style/Agency">
         <activity android:name="ink.agencyos.android.MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|screenLayout|uiMode"
-            android:windowSoftInputMode="adjustResize" android:launchMode="singleTop">
+            android:windowSoftInputMode="adjustResize" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- companion-start -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="agencyos" android:host="companion" android:path="/v1" />
+            </intent-filter>
+            <!-- companion-end -->
         </activity>
     </application>
 </manifest>
