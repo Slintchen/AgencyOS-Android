@@ -49,7 +49,7 @@ def settings(p, enable):
         expect(options.locator('output')).to_contain_text('商店封面图片')
         options.get_by_text('生成诊断', exact=True).click()
         report = options.locator('output')
-        expect(report).to_contain_text('0.3.0')
+        expect(report).to_contain_text('0.3.1')
         assert not any(t in report.inner_text() for t in ('127.0.0.1','@','http:', '雾港'))
         shot(ADB,'settings')
     for name in ('团桌内常亮', '掷骰触感', '保留公开聊天草稿', '节省流量'):

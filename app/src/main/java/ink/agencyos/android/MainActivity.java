@@ -56,12 +56,8 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(root);
-        android.content.pm.PackageInfo engine = WebView.getCurrentWebViewPackage();
-        String version = engine == null ? null : engine.versionName;
-        if (engine == null || (version != null && version.matches("(?:[0-9]|[1-7][0-9]|8[0-6])(?:\\..*)?"))) {
-            new AlertDialog.Builder(this).setTitle("需要更新网页内核")
-                .setMessage("未找到可用的 WebView，或内核版本低于 87。请启用并更新 Android System WebView 或 Chrome 后重新打开。")
-                .setCancelable(false).setPositiveButton("退出", (d, i) -> finish()).show();
+        if (WebView.getCurrentWebViewPackage() == null) {
+            engineWarning("未找到可用的 WebView。");
             return;
         }
         WebView.setWebContentsDebuggingEnabled(usb);
@@ -69,6 +65,12 @@ public final class MainActivity extends Activity {
         connectivity.registerDefaultNetworkCallback(network);
         origin = OriginPolicy.normalize(getPreferences(0).getString("origin", null), usb);
         if (origin == null) choose(); else connect(origin);
+    }
+
+    private void engineWarning(String reason) {
+        new AlertDialog.Builder(this).setTitle("需要更新网页内核")
+            .setMessage(reason + "请启用或更新系统网页内核（WebView）后重新打开。")
+            .setCancelable(false).setPositiveButton("退出", (d, i) -> finish()).show();
     }
 
     private void updateNetwork() {
@@ -108,7 +110,9 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " AgencyOSAndroid/0.3.0");
+        String engineAgent = settings.getUserAgentString();
+        int major = WebViewCompatibility.major(engineAgent);
+        settings.setUserAgentString((engineAgent == null ? "" : engineAgent) + " AgencyOSAndroid/0.3.1");
         root.addView(page, MATCH_PARENT, MATCH_PARENT);
         ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         root.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP));
@@ -158,7 +162,17 @@ public final class MainActivity extends Activity {
             }
         });
         page.setDownloadListener((url, ua, disposition, mime, size) -> notice("此版本暂不支持文件下载，请使用浏览器导出。"));
-        page.loadUrl(selected + "/mobile");
+        if (WebViewCompatibility.tooOld(major)) {
+            engineWarning("当前 Chromium " + major + "，最低要求为 87。");
+        } else if (major < 0) {
+            page.evaluateJavascript(WebViewCompatibility.PROBE, value -> {
+                if (web != page || isFinishing() || isDestroyed()) return;
+                if ("true".equals(value)) page.loadUrl(selected + "/mobile");
+                else engineWarning("此 WebView 未通过必要功能检测。");
+            });
+        } else {
+            page.loadUrl(selected + "/mobile");
+        }
     }
 
     private void notice(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
