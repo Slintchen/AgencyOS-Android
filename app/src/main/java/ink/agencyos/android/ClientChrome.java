@@ -18,6 +18,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.Toast;
 
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -35,6 +36,7 @@ public final class ClientChrome extends WebChromeClient {
     private FrameLayout overlay;
     private CustomViewCallback fullscreenCallback;
     private Runnable restoreBars;
+    private Runnable restoreFocus;
     private int previousOrientation;
 
     // Shared across page replacements and Activity recreation; never retain a callback statically.
@@ -73,6 +75,7 @@ public final class ClientChrome extends WebChromeClient {
             callback.onCustomViewHidden();
             return;
         }
+        cancelFocusRestore();
         previousOrientation = activity.getRequestedOrientation();
         fullscreenCallback = callback;
         overlay = new FrameLayout(activity);
@@ -81,6 +84,8 @@ public final class ClientChrome extends WebChromeClient {
         overlay.addView(view, MATCH_PARENT, MATCH_PARENT);
         root.addView(overlay, MATCH_PARENT, MATCH_PARENT);
         progress.setVisibility(View.GONE);
+        InputMethodManager ime = activity.getSystemService(InputMethodManager.class);
+        if (ime != null) ime.hideSoftInputFromWindow(web.getWindowToken(), 0);
         restoreBars = hideBars(activity.getWindow().getDecorView());
         view.requestFocus();
         if (orientation != previousOrientation) activity.setRequestedOrientation(orientation);
@@ -130,22 +135,39 @@ public final class ClientChrome extends WebChromeClient {
             activity.setRequestedOrientation(previousOrientation);
         }
         callback.onCustomViewHidden();
-        if (!inactive()) {
+        if (!inactive() && overlay == null) {
             if (progress.getProgress() < 100) progress.setVisibility(View.VISIBLE);
             // Chromium 92 may detach the fullscreen IME proxy after onCustomViewHidden.
             // Return focus via the attached parent on the next frame, not while the old
             // view is being removed. Do not force the keyboard open on a map or video.
+            int focusable = root.getFocusable();
+            boolean touch = root.isFocusableInTouchMode();
+            restoreFocus = () -> {
+                root.setFocusableInTouchMode(touch);
+                root.setFocusable(focusable);
+            };
             root.setFocusableInTouchMode(true);
             root.requestFocus();
-            web.postOnAnimation(() -> {
-                if (inactive() || overlay != null || !web.isAttachedToWindow()) return;
-                web.requestFocus();
-                root.setFocusableInTouchMode(false);
-                InputMethodManager ime = activity.getSystemService(InputMethodManager.class);
-                if (ime != null) ime.restartInput(web);
-            });
+            web.postOnAnimation(returnFocus);
         }
         return true;
+    }
+
+    private final Runnable returnFocus = this::returnFocusToPage;
+
+    private void returnFocusToPage() {
+        if (restoreFocus == null) return;
+        cancelFocusRestore();
+        if (inactive() || overlay != null || !web.isAttachedToWindow() || !web.requestFocus()) return;
+        InputMethodManager ime = activity.getSystemService(InputMethodManager.class);
+        if (ime != null) ime.restartInput(web);
+    }
+
+    private void cancelFocusRestore() {
+        if (restoreFocus == null) return;
+        web.removeCallbacks(returnFocus);
+        restoreFocus.run();
+        restoreFocus = null;
     }
 
     @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
@@ -165,8 +187,9 @@ public final class ClientChrome extends WebChromeClient {
         pickerRequest = 0x4000 | (nextRequest++ & 0x3fff);
         try {
             activity.startActivityForResult(intent, pickerRequest);
-        } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+        } catch (RuntimeException unavailable) {
             finishPicker(null);
+            Toast.makeText(activity, "无法打开系统文档选择器，请重试", Toast.LENGTH_LONG).show();
         }
         return true;
     }
@@ -189,6 +212,7 @@ public final class ClientChrome extends WebChromeClient {
                         return;
                     }
                     types.add(type);
+                    if (type.equals("application/json")) types.add("text/plain");
                     if (type.equals("application/zip")) types.add("application/x-zip-compressed");
                     if (type.equals("application/json") || type.equals("application/zip")) {
                         types.add("application/octet-stream");
@@ -207,18 +231,20 @@ public final class ClientChrome extends WebChromeClient {
             try {
                 Set<Uri> uris = new LinkedHashSet<>();
                 ClipData clip = data.getClipData();
-                if (clip == null) {
-                    addGranted(uris, data.getData());
-                } else {
+                if (clip != null) {
                     for (int i = 0; i < clip.getItemCount(); i++) {
                         addGranted(uris, clip.getItemAt(i).getUri());
-                        if (!multiple) break;
+                        if (!multiple && !uris.isEmpty()) break;
                     }
                 }
+                if (uris.isEmpty()) addGranted(uris, data.getData());
                 if (!uris.isEmpty()) selection = uris.toArray(new Uri[0]);
             } catch (RuntimeException malformedResult) {
                 // Bad parcel or revoked grant: finish the pending input as cancelled.
             }
+        }
+        if (!inactive() && resultCode == Activity.RESULT_OK && selection == null) {
+            Toast.makeText(activity, "无法读取所选文件，请重新选择", Toast.LENGTH_LONG).show();
         }
         finishPicker(selection);
         return true;
@@ -242,6 +268,7 @@ public final class ClientChrome extends WebChromeClient {
     public void dispose() {
         if (disposed) return;
         disposed = true;
+        cancelFocusRestore();
         progress.setVisibility(View.GONE);
         finishPicker(null);
         exitFullscreen();

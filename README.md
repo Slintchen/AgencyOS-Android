@@ -1,4 +1,4 @@
-# AgencyOS Android · 0.1.0 本地预览
+# AgencyOS Android · 0.3.0 本地预览
 
 原生 Android Activity + 随 APK 签名的移动界面。支持 Android 8.0（API 26）以上，目标 API 35。需要较新的系统 WebView；Android 系统版本本身不保证浏览器兼容。客户端复用 AgencyOS 的权限、API、Socket.IO 与房间逻辑，不在手机重做规则引擎。静态界面在本地；登录、游戏数据、团桌和动态资源仍需联网。
 
@@ -6,7 +6,9 @@
 
 - 日常试用选择 `build/AgencyOS-preview.apk`（`ink.agencyos.android`），首次启动选择 `https://trpg.agencyos.ink`、`https://trpg.farstar.live` 或自己信任的 HTTPS 服务器根地址。自托管服务需要兼容的 API 及 `/socket.io`，不支持子路径、明文 HTTP、自签证书例外或 IPv6 字面量。不同站点的登录存储彼此独立。
 - 首页右上角方块按钮切服；切换会销毁当前页面，先保存草稿。切服和进入后台均不等同于注销。离开共用设备前，请点“我的 → 退出登录”。进程被回收后可能需要重新登录。没有自动保存密码或强制保持登录。
-- 支持手机聊天、CoC7 调查、TA 外勤、通用桌、书架与账号等界面。系统返回优先退出全屏、关闭可安全关闭的面板或返回历史。已编辑或未知弹窗请使用界面内的取消或保存。后台不含常驻服务或推送；不承诺离线写入、进程死亡后恢复草稿。
+- 支持手机聊天、CoC7 调查、TA 外勤、通用桌、书架与账号等界面。系统返回优先退出全屏、关闭可安全关闭的面板或返回历史。已编辑或未知弹窗请使用界面内的取消或保存。后台不含常驻服务或推送；不支持离线提交。
+- “我的 → 客户端设置”可选字号、方向、前台团桌常亮、掷骰触感、节省流量和减少动效。可清理本站封面、规则书副本，不清理地图底图。诊断文本仅含设备版本和网络状态。检查版本只读当前服务公布的版本号，不自动下载或安装。
+- 保留公开聊天草稿默认关闭。开启后只在本机保存全桌普通文本，24 小时内重新登录原账号、重新取得对应房间权限后可回填，不自动发送。私聊、受限频道、骰令和识别出的敏感文本不保存；不保证识别所有敏感信息。关闭偏好或主动注销会清理。浏览器存储不可用、写入未提交或系统清理时仍可能丢失，重要内容请另存。
 - 文件选择与保存走 Android 系统文档选择器，应用不申请存储权限。页面已生成的 Blob/Data 文件按块保存，上限 64 MiB；超长封存、非 Blob 外链下载、打印等请在桌面完成。文件写入中断可能留下不完整文件。
 - 仅用 `build/AgencyOS-usb.apk`（`ink.agencyos.android.usb`）做隔离测试。它开放 WebView 调试，允许回环 HTTP；不要用真实账号或分发该版本。日常预览版关闭 WebView 调试、禁止明文流量。两个版本都只声明 INTERNET、ACCESS_NETWORK_STATE。不要把本地预览签名当作正式发行签名。
 
@@ -14,14 +16,7 @@
 
 本仓库维护原生宿主、Android 文件保存适配器和构建与验收入口。请在同级目录检出 `AgencyOS-Mobile`，共享前端、补丁及测试由它维护，无需下载鸿蒙仓库。构建时读取匹配版本的 [AgencyOS](https://github.com/Slintchen/AgencyOS) Web 来源树，不覆盖其 dist。需要 JDK 17、Android SDK Platform 35 + Build Tools 35.0.1、Node 22.18+（本次 24.22.1）、Python 3.10+。设置 `ANDROID_SDK_ROOT` 指向已配置的 SDK，或使用本机忽略目录 `.tools/platform/android-35`、`.tools/build-tools/android-15`。无需 Gradle。构建器会在 `.runtime` 内创建本地预览密钥及其口令；两者都不要分享，保留它们以便同签名覆盖安装。
 
-Web 基线 `51805bace0c9e52042132274a8685929d1cf0103`。若已经使用具有 M1–M3.5 的对应工作树，**不要重复打补丁**。否则使用独立临时检出，在基线根目录执行以下命令，勿在有本地改动的树上操作：
-
-```powershell
-git apply --check 'D:/AI Project/AgencyOS-Mobile/docs/mobile-base.patch'
-git apply 'D:/AI Project/AgencyOS-Mobile/docs/mobile-base.patch'
-```
-
-补丁只含 40 个前端文件。按上游锁文件提供 workspace 依赖，测试时另需上游已构建的服务端、模块 SDK 和原有示例与剧本工厂。Git 规范化后 `apps/web/src` 树为 `53be3537549f1374af3140ce8df1b4e428687bb1`。若上游变更导致锚点失效，应逐项更新 `mobile/*/patch.mjs`，不要跳过校验。
+Web 基线 `e65bafc0ee81505af2817e0b96e389c12950b368`（契约 1.62.0），已包含移动扩展点，**不要套用旧补丁**。按上游锁文件提供 workspace 依赖，测试时另需已构建的服务端、模块 SDK、示例与剧本工厂。共享仓提供 `node scripts/check-both.mjs` 做两个宿主的 Web 构建校验。
 
 在本仓库根目录，PowerShell 示例：
 

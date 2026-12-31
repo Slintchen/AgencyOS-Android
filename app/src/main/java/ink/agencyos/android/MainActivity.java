@@ -31,6 +31,8 @@ public final class MainActivity extends Activity {
     private WebView web;
     private ClientChrome chrome;
     private DocumentSave save;
+    private TablePreferences preferences;
+    private Network lastNetwork;
     private TextView offline;
     private String origin;
     private boolean usb, paused, handlingBack;
@@ -43,7 +45,6 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         usb = getPackageName().equals("ink.agencyos.android.usb");
-        WebView.setWebContentsDebuggingEnabled(usb);
         root = new FrameLayout(this);
         root.setBackgroundColor(0xff102521);
         if (Build.VERSION.SDK_INT >= 35) {
@@ -55,6 +56,15 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(root);
+        android.content.pm.PackageInfo engine = WebView.getCurrentWebViewPackage();
+        String version = engine == null ? null : engine.versionName;
+        if (engine == null || (version != null && version.matches("(?:[0-9]|[1-7][0-9]|8[0-6])(?:\\..*)?"))) {
+            new AlertDialog.Builder(this).setTitle("需要更新网页内核")
+                .setMessage("未找到可用的 WebView，或内核版本低于 87。请启用并更新 Android System WebView 或 Chrome 后重新打开。")
+                .setCancelable(false).setPositiveButton("退出", (d, i) -> finish()).show();
+            return;
+        }
+        WebView.setWebContentsDebuggingEnabled(usb);
         connectivity = getSystemService(ConnectivityManager.class);
         connectivity.registerDefaultNetworkCallback(network);
         origin = OriginPolicy.normalize(getPreferences(0).getString("origin", null), usb);
@@ -62,8 +72,12 @@ public final class MainActivity extends Activity {
     }
 
     private void updateNetwork() {
-        if (offline != null) offline.setVisibility(!usb && connectivity.getActiveNetwork() == null
-                ? View.VISIBLE : View.GONE);
+        Network current = connectivity.getActiveNetwork();
+        if (offline != null) offline.setVisibility(!usb && current == null ? View.VISIBLE : View.GONE);
+        if (current != null && !current.equals(lastNetwork) && web != null && !paused) {
+            web.evaluateJavascript("window.dispatchEvent(new Event('agency:network-restored'))", null);
+        }
+        lastNetwork = current;
     }
 
     private void choose() {
@@ -94,7 +108,7 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " AgencyOSAndroid/0.1");
+        settings.setUserAgentString(settings.getUserAgentString() + " AgencyOSAndroid/0.3.0");
         root.addView(page, MATCH_PARENT, MATCH_PARENT);
         ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         root.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP));
@@ -107,9 +121,13 @@ public final class MainActivity extends Activity {
         updateNetwork();
         chrome = new ClientChrome(this, root, page, progress);
         save = new DocumentSave(this, page, selected);
+        preferences = new TablePreferences(this, page, selected);
         page.setWebChromeClient(chrome);
         LocalAssets assets = new LocalAssets(getAssets(), selected);
         page.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (view == web && OriginPolicy.sameOrigin(selected, url)) preferences.attach();
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return assets.intercept(r);
             }
@@ -171,7 +189,7 @@ public final class MainActivity extends Activity {
         if (chrome == null || !chrome.result(request, result, data)) super.onActivityResult(request, result, data);
     }
     @Override protected void onPause() {
-        if (web != null) { paused = true; web.onPause(); }
+        if (web != null) { paused = true; preferences.foreground(false); web.onPause(); }
         super.onPause();
     }
     @Override protected void onResume() {
@@ -179,6 +197,7 @@ public final class MainActivity extends Activity {
         if (web != null && paused) {
             paused = false;
             web.onResume();
+            preferences.foreground(true);
             web.evaluateJavascript("window.dispatchEvent(new Event('agency:resume'))", null);
         }
     }
@@ -188,6 +207,8 @@ public final class MainActivity extends Activity {
         web = null;
         paused = handlingBack = false;
         offline = null;
+        preferences.close();
+        preferences = null;
         chrome.dispose();
         save.dispose();
         save = null;
@@ -196,7 +217,7 @@ public final class MainActivity extends Activity {
         page.destroy();
     }
     @Override protected void onDestroy() {
-        connectivity.unregisterNetworkCallback(network);
+        if (connectivity != null) connectivity.unregisterNetworkCallback(network);
         disposePage();
         super.onDestroy();
     }
